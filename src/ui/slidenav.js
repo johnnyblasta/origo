@@ -17,7 +17,8 @@ export default function Slidenav(options = {}) {
     mainComponent,
     secondaryComponent,
     style: styleSettings,
-    legendSlideNav = false
+    legendSlideNav = false,
+    viewer
   } = options;
 
   const style = createStyle(styleSettings);
@@ -30,6 +31,7 @@ export default function Slidenav(options = {}) {
   let mainEl;
   let secondaryEl;
   let secondaryTitle = '';
+  let state = 'initial';
 
   let mainContainer;
   let backButton;
@@ -37,7 +39,6 @@ export default function Slidenav(options = {}) {
   let secondaryContainer;
   let secondaryLabelCls = '';
   let posMem = 0;
-
 
   /**
    * Toggle position between absolute and relative,
@@ -50,8 +51,10 @@ export default function Slidenav(options = {}) {
     mainEl.classList.toggle('absolute');
     secondaryEl.classList.toggle('absolute');
     if (legendSlideNav) {
-      document.getElementById('legendCollapse').scrollTop = posMem;
+      const containerId = viewer.getControlByName('legend').getOverlaysCollapse().containerId;
+      document.getElementById(containerId).scrollTop = posMem;
     }
+    state = 'initial';
   };
 
   const animateHeight = function animateHeight(currentSlide, newSlide) {
@@ -101,8 +104,10 @@ export default function Slidenav(options = {}) {
   };
 
   const slideToSecondary = function slideToSecondary() {
+    state = 'transition';
     if (legendSlideNav) {
-      posMem = document.getElementById('legendCollapse').scrollTop;
+      const containerId = viewer.getControlByName('legend').getOverlaysCollapse().containerId;
+      posMem = document.getElementById(containerId).scrollTop;
     }
     slidenavEl.classList.add('slide-secondary');
     animateHeight(mainEl, secondaryEl);
@@ -111,14 +116,20 @@ export default function Slidenav(options = {}) {
   };
 
   const slideToMain = function slideToMain() {
+    state = 'transition';
     slidenavEl.classList.remove('slide-secondary');
     animateHeight(secondaryEl, mainEl);
     slidenavEl.addEventListener('transitionend', onTransitionEnd);
     this.dispatch(slideEvent);
   };
 
+  const getState = function getState() {
+    return state;
+  };
+
   return Component({
     slideToMain,
+    getState,
     onInit() {
       mainContainer = Element({
         cls: 'main'
@@ -129,7 +140,8 @@ export default function Slidenav(options = {}) {
         iconCls: 'grey',
         click: () => {
           this.slideToMain();
-        }
+        },
+        tabIndex: -99
       });
       header = Component({
         onRender() {

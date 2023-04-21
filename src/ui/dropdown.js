@@ -7,14 +7,16 @@ import { html, createStyle } from './dom/dom';
 export default function Dropdown(options = {}) {
   const {
     cls = '',
-    containerCls = '',
+    containerCls = 'collapse-container',
     contentCls = 'bg-white',
     buttonCls = 'padding-small rounded light box-shadow',
     buttonIconCls = '',
     buttonContainerCls = '',
     style: styleSettings,
     direction = 'down',
-    text = ' '
+    text = ' ',
+    ariaLabel = '',
+    buttonTextCls = 'flex'
   } = options;
 
   let containerElement;
@@ -76,7 +78,8 @@ export default function Dropdown(options = {}) {
         },
         icon: `#ic_arrow_drop_${direction}_24px`,
         iconCls: `${buttonIconCls} icon-smaller flex`,
-        textCls: 'flex'
+        ariaLabel,
+        textCls: buttonTextCls
       });
 
       if (direction === 'down') {
@@ -102,7 +105,8 @@ export default function Dropdown(options = {}) {
       });
 
       containerElement = Collapse({
-        cls: `${containerCls} dropdown`,
+        cls: 'dropdown',
+        containerCls,
         contentCls: `${contentCls}`,
         contentStyle: `${position}:calc(100% + 2px);`,
         collapseX: false,

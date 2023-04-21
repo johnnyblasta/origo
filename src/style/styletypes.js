@@ -1,8 +1,8 @@
 import pin from './pin';
-import measure from './measure';
+import { measure } from './drawstyles';
 import multiselection from './multiselection';
 
-export default function () {
+export default function styletypes() {
   const styleTypes = {};
 
   styleTypes.pin = pin;

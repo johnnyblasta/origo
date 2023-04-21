@@ -1,29 +1,28 @@
-const merge = require('webpack-merge');
-const UglifyJSPlugin = require('uglifyjs-webpack-plugin');
-const common = require('./webpack.common.js');
+const TerserPlugin = require('terser-webpack-plugin');
+const { merge } = require('webpack-merge');
+const common = require('./webpack.common');
 
 module.exports = merge(common, {
   optimization: {
     nodeEnv: 'production',
-    minimize: true
+    minimize: true,
+    minimizer: [
+      new TerserPlugin({
+        parallel: true,
+        extractComments: false
+      })]
   },
   performance: { hints: false },
   output: {
     path: `${__dirname}/../dist`,
     filename: 'origo.min.js',
-    libraryTarget: 'var',
-    libraryExport: 'default',
-    library: 'Origo'
+    library: {
+      type: 'var',
+      export: 'default',
+      name: 'Origo'
+    },
+    chunkLoading: false
   },
   devtool: false,
-  mode: 'production',
-  plugins: [
-    new UglifyJSPlugin({
-      uglifyOptions: {
-        output: {
-          beautify: false
-        }
-      }
-    })
-  ]
+  mode: 'production'
 });

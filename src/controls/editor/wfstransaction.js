@@ -1,5 +1,4 @@
 import WFSFormat from 'ol/format/WFS';
-import $ from 'jquery';
 import dispatcher from './editdispatcher';
 
 const format = new WFSFormat();
@@ -17,10 +16,13 @@ function readResponse(data) {
 }
 
 function writeWfsTransaction(transObj, options) {
+  // FIXME: This doesn't do anything. It just deletes the key from the feat object, which is a deep copy of feature's values
+  // and if it did something it would delete an attribute, which probably is a bad thing in itself
+  // but also since it would prevent setting the attribute to empty string, which might would be the desired action.
   if (transObj.insert) {
     transObj.insert.forEach((feature) => {
-      const feat = feature.getProperties();
-      Object.keys(feat).forEach(key => (feat[key] === '') && delete feat[key]);
+      const props = feature.getProperties();
+      Object.keys(props).forEach(prop => (props[prop] === '') && feature.unset(prop));
     });
   }
   const node = format.writeTransaction(transObj.insert, transObj.update, transObj.delete, options);
@@ -37,7 +39,7 @@ function wfsTransaction(transObj, layerName, viewer) {
       srsName
     },
     featureNS: source.workspace,
-    featurePrefix: source.prefix || source.workspace,
+    featurePrefix: source.prefix,
     featureType
   };
   const node = writeWfsTransaction(transObj, options);
@@ -72,6 +74,7 @@ function wfsTransaction(transObj, layerName, viewer) {
 
       if (result.transactionSummary.totalInserted > 0) {
         feature = transObj.insert;
+
         dispatcher.emitChangeFeature({
           feature: transObj.insert,
           layerName,
@@ -86,16 +89,18 @@ function wfsTransaction(transObj, layerName, viewer) {
     }
   }
 
-  return $.ajax({
-    type: 'POST',
-    url: source.url,
-    data: serializer.serializeToString(node),
-    contentType: 'text/xml',
-    success,
-    error,
-    context: this
+  const header = new Headers();
+  header.append('Content-Type', 'text/plain');
+  return fetch(source.url, {
+    method: 'POST',
+    body: serializer.serializeToString(node),
+    headers: header,
+    redirect: 'follow'
   })
+    .then(res => res.text())
+    .then(str => (new window.DOMParser()).parseFromString(str, 'text/xml'))
     .then((data) => {
+      success(data);
       const result = readResponse(data);
       let nr = 0;
       if (result) {
@@ -104,9 +109,10 @@ function wfsTransaction(transObj, layerName, viewer) {
         nr += result.transactionSummary.totalInserted;
       }
       return nr;
-    });
+    })
+    .catch(err => error(err));
 }
 
-export default function (transObj, layerName, viewer) {
+export default function wfstransaction(transObj, layerName, viewer) {
   return wfsTransaction(transObj, layerName, viewer);
 }

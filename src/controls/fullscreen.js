@@ -23,7 +23,7 @@ const Fullscreen = function Fullscreen(options = {}) {
     onAdd(evt) {
       viewer = evt.target;
       fullscreenButton = Button({
-        cls: 'o-home-in padding-small icon-smaller round light box-shadow',
+        cls: 'o-fullscreen padding-small icon-smaller round light box-shadow',
         click() {
           goFullScreen();
         },
@@ -39,6 +39,12 @@ const Fullscreen = function Fullscreen(options = {}) {
       }
     },
     onInit() {
+    },
+    hide() {
+      document.getElementById(fullscreenButton.getId()).classList.add('hidden');
+    },
+    unhide() {
+      document.getElementById(fullscreenButton.getId()).classList.remove('hidden');
     },
     render() {
       const htmlString = fullscreenButton.render();

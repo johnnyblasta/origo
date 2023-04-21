@@ -39,7 +39,8 @@
     {
       "name": "legend",
       "options": {
-        "labelOpacitySlider": "Opacity"
+        "labelOpacitySlider": "Opacity",
+        "useGroupIndication" : true
       }
     },
     {
@@ -60,7 +61,7 @@
     "footer": {
       "img": "img/png/logo.png",
       "url": "https://github.com/origo-map/origo",
-      "urlText": "Origo"
+      "text": "Origo"
     },
     "mapGrid": {
       "visible": true
@@ -86,10 +87,10 @@
     20048966.10
   ],
   "center": [
-    1770000,
-    8770000
+    1810000,
+    8390000
   ],
-  "zoom": 7,
+  "zoom": 5.7,
   "resolutions": [
     156543.03,
     78271.52,

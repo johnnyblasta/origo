@@ -2,7 +2,7 @@ import { renderIcon, renderSvg } from './legendrender';
 
 const size = 24;
 
-const isHidden = function isHidden(arr) {
+export const isHidden = function isHidden(arr) {
   const hiddenItem = arr.find(item => item.hidden);
   if (hiddenItem) {
     if (hiddenItem.hidden === true) {
@@ -36,12 +36,12 @@ export const findStyleType = function findStyleType(styles) {
     return 'Line';
   } else if (styleTypes.circle) {
     return 'Circle';
-  } else if (styleTypes.text) {
-    return 'Text';
   } else if (styleTypes.icon) {
     return 'Icon';
   } else if (styleTypes.image) {
     return 'Image';
+  } else if (styleTypes.text) {
+    return 'Text';
   }
   return null;
 };

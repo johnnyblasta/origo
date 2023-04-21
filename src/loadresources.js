@@ -1,8 +1,9 @@
-import $ from 'jquery';
 import permalink from './permalink/permalink';
+import permalinkParser from './permalink/permalinkparser';
 import getUrl from './utils/geturl';
 import isUrl from './utils/isurl';
 import trimUrl from './utils/trimurl';
+import stripJSONComments from './utils/stripjsoncomments';
 
 function getQueryVariable(variable, storeMethod) {
   const query = window.location.search.substring(1);
@@ -28,14 +29,14 @@ function restorePermalink(storeMethod) {
   return Promise.resolve();
 }
 
-const loadSvgSprites = function loadSvgSprites(baseUrl, config) {
+const loadSvgSprites = function loadSvgSprites(config) {
   const svgSprites = config.svgSprites;
   const svgPath = config.svgSpritePath;
   const svgPromises = [];
   svgSprites.forEach((sprite) => {
-    const promise = $.get(baseUrl + svgPath + sprite, (data) => {
+    const promise = fetch(svgPath + sprite).then(res => res.text()).then((data) => {
       const div = document.createElement('div');
-      div.innerHTML = new XMLSerializer().serializeToString(data.documentElement);
+      div.innerHTML = data;
       document.body.insertBefore(div, document.body.childNodes[0]);
     });
     svgPromises.push(promise);
@@ -51,7 +52,6 @@ const loadResources = async function loadResources(mapOptions, config) {
   let urlParams;
   let url;
   let mapUrl;
-  let baseUrl;
   let json;
 
   map.el = mapEl;
@@ -61,19 +61,25 @@ const loadResources = async function loadResources(mapOptions, config) {
       if (window.location.hash) {
         urlParams = permalink.parsePermalink(window.location.href);
       }
-      baseUrl = config.baseUrl || '';
-      map.options = $.extend(config, mapOptions);
+      map.options = Object.assign(config, mapOptions);
+      map.options.controls = config.defaultControls || [];
       if (mapOptions.controls) {
-        map.options.controls = config.defaultControls.concat(mapOptions.controls);
-      } else {
-        map.options.controls = config.defaultControls;
+        mapOptions.controls.forEach((control) => {
+          const matchingControlIndex = map.options.controls.findIndex(
+            (defaultControl) => (defaultControl.name === control.name)
+          );
+          if (matchingControlIndex !== -1) {
+            Object.assign(map.options.controls[matchingControlIndex], control);
+          } else {
+            map.options.controls.push(control);
+          }
+        });
       }
       map.options.url = getUrl();
       map.options.map = undefined;
       map.options.params = urlParams;
-      map.options.baseUrl = baseUrl;
 
-      return $.when(loadSvgSprites(baseUrl, config))
+      return Promise.all(loadSvgSprites(config) || [])
         .then(() => map);
     } else if (typeof (mapOptions) === 'string') {
       if (isUrl(mapOptions)) {
@@ -83,8 +89,6 @@ const loadResources = async function loadResources(mapOptions, config) {
 
         // remove file name if included in
         url = trimUrl(url);
-
-        baseUrl = config.baseUrl || url;
 
         json = `${urlParams.map}.json`;
         url += json;
@@ -96,27 +100,58 @@ const loadResources = async function loadResources(mapOptions, config) {
             json = `${urlParams.map}.json`;
           }
         }
-        baseUrl = config.baseUrl || '';
-        url = baseUrl + json;
+        url = json;
         mapUrl = getUrl();
       }
 
-      return $.when(loadSvgSprites(baseUrl, config))
-        .then(() => $.ajax({
-          url,
+      return Promise.all(loadSvgSprites(config) || [])
+        .then(() => fetch(url, {
           dataType: format
         })
-          .then((data) => {
-            map.options = $.extend(config, data);
+          // res.json() does not allow comments in json. Read out body as string and parse "manually"
+          .then(res => res.text())
+          .then((bodyAsJson) => {
+            const stripped = stripJSONComments(bodyAsJson);
+            let data;
+            try {
+              data = JSON.parse(stripped);
+            } catch (e) {
+              const index = parseInt(e.message.split(' ').pop(), 10);
+              if (index) {
+                const row = stripped.substring(0, index).match(/^/gm).length;
+                throw Error(`${e.message}\non row : ${row}\nSomewhere around:\n${bodyAsJson.substring(index - 100, index + 100)}`);
+              } else {
+                throw e;
+              }
+            }
+
+            map.options = Object.assign(config, data);
+            map.options.controls = config.defaultControls.slice() || [];
             if (data.controls) {
-              map.options.controls = config.defaultControls.concat(data.controls);
-            } else {
-              map.options.controls = config.defaultControls;
+              data.controls.forEach((control) => {
+                const matchingControlIndex = config.defaultControls.findIndex(
+                  (defaultControl) => (defaultControl.name === control.name)
+                );
+                if (matchingControlIndex !== -1) {
+                  Object.assign(map.options.controls[matchingControlIndex], control);
+                } else {
+                  map.options.controls.push(control);
+                }
+              });
             }
             map.options.url = mapUrl;
             map.options.map = json;
             map.options.params = urlParams;
-            map.options.baseUrl = baseUrl;
+
+            if (config.mapState) {
+              const mapObj = {};
+              const state = config.mapState;
+              Object.keys(state).forEach(key => {
+                if (permalinkParser[key]) mapObj[key] = permalinkParser[key](state[key]);
+                else mapObj[key] = state[key];
+              });
+              map.options.params = mapObj;
+            }
 
             for (let i = 0; i < map.options.controls.length; i += 1) {
               if (map.options.controls[i].name === 'sharemap') {
@@ -142,9 +177,7 @@ const loadResources = async function loadResources(mapOptions, config) {
 
   // Check if authorization is required before map options is loaded
   if (config.authorizationUrl) {
-    return $.ajax({
-      url: config.authorizationUrl
-    })
+    return fetch(config.authorizationUrl)
       .then(() => loadMapOptions());
   }
   return loadMapOptions();

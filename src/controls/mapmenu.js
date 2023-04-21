@@ -18,10 +18,22 @@ const Mapmenu = function Mapmenu({
   let mapMenuEl;
   let menuButtonEl;
 
+  // Set tabindex for all buttons to include or exclude in taborder depending on if expanded or not
+  const setTabIndex = function setTabIndex() {
+    let idx = -1;
+    if (isExpanded) {
+      idx = 0;
+    }
+    for (let i = 0; i < mapMenuEl.getElementsByTagName('button').length; i += 1) {
+      mapMenuEl.getElementsByTagName('button')[i].tabIndex = idx;
+    }
+  };
+
   const toggle = function toggle() {
     mapMenuEl.classList.toggle('faded');
     menuButtonEl.classList.toggle('faded');
     isExpanded = !isExpanded;
+    setTabIndex();
   };
 
   const close = function close() {
@@ -46,10 +58,16 @@ const Mapmenu = function Mapmenu({
     click,
     title = ''
   } = {}) {
+    let idx = -1;
+    if (isExpanded) {
+      idx = 0;
+    }
     const button = Button({
       cls: 'icon-smaller compact no-grow',
       click,
-      icon
+      icon,
+      title,
+      tabIndex: idx
     });
     const titleCmp = El({ cls: 'grow padding-left', innerHTML: title });
     return Component({
@@ -101,6 +119,7 @@ const Mapmenu = function Mapmenu({
       });
       closeButton = Button({
         cls: 'small round margin-top-small margin-right-small icon-smaller grey-lightest',
+        ariaLabel: 'Stäng',
         icon: closeIcon,
         click() {
           toggle();
@@ -117,10 +136,16 @@ const Mapmenu = function Mapmenu({
         }
       });
       mapMenu = El({
-        cls: 'absolute flex column top-right control box bg-white overflow-hidden faded',
+        cls: 'absolute flex column top-right control box bg-white overflow-hidden z-index-top faded',
         collapseX: true,
         components: [headerComponent, contentComponent]
       });
+    },
+    hide() {
+      document.getElementById(menuButton.getId()).classList.add('hidden');
+    },
+    unhide() {
+      document.getElementById(menuButton.getId()).classList.remove('hidden');
     },
     render() {
       const menuEl = dom.html(mapMenu.render());
@@ -129,6 +154,7 @@ const Mapmenu = function Mapmenu({
       const el = dom.html(menuButton.render());
       target.appendChild(el);
       menuButtonEl = document.getElementById(menuButton.getId());
+      setTabIndex();
       this.dispatch('render');
     }
   });

@@ -1,6 +1,15 @@
 import mapUtils from './maputils';
 import group from './layer/group';
-import type from './layer/layertype';
+import layerType from './layer/layertype';
+
+function onChangeVisible(e) {
+  const layer = e.target;
+  setTimeout(() => {
+    if (layer.get('css')) {
+      Object.assign(document.getElementsByClassName(layer.getClassName())[0].style, layer.get('css'));
+    }
+  });
+}
 
 const Layer = function Layer(optOptions, viewer) {
   const defaultOptions = {
@@ -25,17 +34,23 @@ const Layer = function Layer(optOptions, viewer) {
     type: undefined,
     extent: undefined,
     attributes: undefined,
-    tileSize: viewer.getTileSize()
+    tileSize: viewer.getTileSize(),
+    attachments: undefined
   };
   const projection = viewer.getProjection();
   const options = optOptions || {};
   const layerOptions = Object.assign({}, defaultOptions, options);
-  const name = layerOptions.name;
+  const name = String(layerOptions.name);
   layerOptions.minResolution = 'minScale' in layerOptions ? mapUtils.scaleToResolution(layerOptions.minScale, projection) : undefined;
   layerOptions.maxResolution = 'maxScale' in layerOptions ? mapUtils.scaleToResolution(layerOptions.maxScale, projection) : undefined;
   layerOptions.extent = layerOptions.extent || viewer.getExtent();
   layerOptions.sourceName = layerOptions.source;
   layerOptions.styleName = layerOptions.style;
+  if (typeof layerOptions.style === 'function') {
+    layerOptions.styleName = 'stylefunction';
+  } else {
+    layerOptions.styleName = layerOptions.style;
+  }
   if (layerOptions.id === undefined) {
     layerOptions.id = name.split('__').shift();
   }
@@ -45,8 +60,14 @@ const Layer = function Layer(optOptions, viewer) {
 
   layerOptions.name = name.split(':').pop();
 
+  if (layerOptions.css) {
+    layerOptions.className = layerOptions.cls || `o-layer-${layerOptions.name}`;
+  }
+
   if (layerOptions.type) {
-    return type[layerOptions.type](layerOptions, viewer);
+    const layer = layerType[layerOptions.type](layerOptions, viewer);
+    layer.once('postrender', onChangeVisible);
+    return layer;
   }
 
   throw new Error(`Layer type is missing or layer type is not correct. Check your layer definition: ${layerOptions}`);
@@ -64,6 +85,6 @@ function groupLayer(options, viewer) {
   throw new Error('Group layer has no layers');
 }
 
-type.GROUP = groupLayer;
+layerType.GROUP = groupLayer;
 
 export default Layer;

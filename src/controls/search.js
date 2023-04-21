@@ -42,7 +42,8 @@ const Search = function Search(options = {}) {
 
   const {
     geometryAttribute,
-    url
+    url,
+    queryParameterName = 'q'
   } = options;
 
   let searchDb = {};
@@ -57,7 +58,6 @@ const Search = function Search(options = {}) {
   let containerElement;
   let wrapperElement;
 
-
   function clear() {
     featureInfo.clear();
     if (overlay) {
@@ -71,7 +71,7 @@ const Search = function Search(options = {}) {
     obj.title = objTitle;
     obj.content = content;
     clear();
-    featureInfo.render([obj], 'overlay', getCenter(features[0].getGeometry()));
+    featureInfo.render([obj], 'overlay', getCenter(features[0].getGeometry()), { ignorePan: true });
     viewer.zoomToExtent(features[0].getGeometry(), maxZoomLevel);
   }
 
@@ -91,7 +91,7 @@ const Search = function Search(options = {}) {
       title
     });
     newPopup.setVisibility(true);
-    mapUtils.zoomToExent(new Point(coord), maxZoomLevel);
+    viewer.zoomToExtent(new Point(coord), maxZoomLevel);
   }
 
   /** There are several different ways to handle selected search result.
@@ -124,11 +124,11 @@ const Search = function Search(options = {}) {
       layer = viewer.getLayer(data[layerNameAttribute]);
       id = data[idAttribute];
       getFeature(id, layer, source, projCode, proj)
-        .done((res) => {
+        .then((res) => {
           let featureWkt;
           let coordWkt;
           if (res.length > 0) {
-            showFeatureInfo(res, layer.get('title'), getAttributes(res[0], layer));
+            showFeatureInfo(res, layer.get('title'), getAttributes(res[0], layer, map));
           } else if (geometryAttribute) {
             // Fallback if no geometry in response
             featureWkt = mapUtils.wktToFeature(data[geometryAttribute], projectionCode);
@@ -139,7 +139,7 @@ const Search = function Search(options = {}) {
     } else if (geometryAttribute && layerName) {
       feature = mapUtils.wktToFeature(data[geometryAttribute], projectionCode);
       layer = viewer.getLayer(data[layerName]);
-      showFeatureInfo([feature], layer.get('title'), getAttributes(feature, layer));
+      showFeatureInfo([feature], layer.get('title'), getAttributes(feature, layer, map));
     } else if (titleAttribute && contentAttribute && geometryAttribute) {
       feature = mapUtils.wktToFeature(data[geometryAttribute], projectionCode);
 
@@ -204,6 +204,9 @@ const Search = function Search(options = {}) {
     });
     document.getElementsByClassName('o-search-field')[0].addEventListener('focus', () => {
       document.getElementById(`${wrapperElement.getId()}`).classList.add('active');
+      if (awesomplete.suggestions && awesomplete.suggestions.length > 0) {
+        awesomplete.open();
+      }
       window.dispatchEvent(new CustomEvent('resize'));
     });
   }
@@ -331,7 +334,7 @@ const Search = function Search(options = {}) {
     };
 
     function makeRequest(reqHandler, obj) {
-      let queryUrl = `${url}?q=${encodeURI(obj.value)}`;
+      let queryUrl = `${url}${url.indexOf('?') !== -1 ? '&' : '?'}${queryParameterName}=${encodeURI(obj.value)}`;
       if (includeSearchableLayers) {
         queryUrl += `&l=${viewer.getSearchableLayers(searchableDefault)}`;
       }
@@ -412,7 +415,12 @@ const Search = function Search(options = {}) {
         }
       });
     },
-
+    hide() {
+      document.getElementById(wrapperElement.getId()).classList.add('hidden');
+    },
+    unhide() {
+      document.getElementById(wrapperElement.getId()).classList.remove('hidden');
+    },
     render() {
       const mapEl = document.getElementById(viewer.getMain().getId());
 

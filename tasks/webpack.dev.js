@@ -1,16 +1,21 @@
-const merge = require('webpack-merge');
-const common = require('./webpack.common.js');
+const { merge } = require('webpack-merge');
+const common = require('./webpack.common');
 
 module.exports = merge(common, {
   output: {
     publicPath: '/js',
     filename: 'origo.js',
-    libraryTarget: 'var',
-    libraryExport: 'default',
-    library: 'Origo'
+    library: {
+      type: 'var',
+      export: 'default',
+      name: 'Origo'
+    }
   },
   devServer: {
-    contentBase: './',
+    static: {
+      directory: './'
+    },
     port: 9966
-  }
+  },
+  devtool: 'eval-cheap-source-map'
 });

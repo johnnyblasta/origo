@@ -1,18 +1,25 @@
 import { simpleExportHandler, layerSpecificExportHandler } from './infowindow_exporthandler';
+import exportToFile from './utils/exporttofile';
+import { dom, Button } from './ui';
+import getSpinner from './utils/spinner';
+import Icon from './ui/icon';
 
 let parentElement;
 let mainContainer;
 let urvalContainer;
 let listContainer;
 let exportContainer;
+let groupFooterContainer;
 let sublists;
 let subexports;
 let urvalElements;
+let footerContainers;
 let expandableContents;
 let exportOptions;
 let activeSelectionGroup;
 let selectionManager;
 let viewer;
+let infowindowOptions;
 
 function createSvgElement(id, className) {
   const svgContainer = document.createElement('div');
@@ -35,7 +42,6 @@ function hideInfowindow() {
 function showInfowindow() {
   mainContainer.classList.remove('hidden');
 }
-
 
 function makeElementDraggable(elm) {
   const elmnt = elm;
@@ -83,8 +89,27 @@ function makeElementDraggable(elm) {
   }
 }
 
-function render(viewerId, title) {
+function setInfowindowStyle() {
+  // Only change style for standard screen size (desktop).
+  const shouldSetWidth = document.querySelectorAll('div[class*="o-media-l"]').length === 0;
+  if (infowindowOptions.contentStyle && shouldSetWidth) {
+    mainContainer.style = dom.createStyle(infowindowOptions.contentStyle);
+  }
+}
+
+function createCloseButton() {
+  return Button({
+    cls: 'closebutton-svg-container small round small icon-smaller grey-lightest margin-top-small margin-right-small z-index-ontop-low ',
+    icon: '#ic_close_24px',
+    state: 'initial',
+    validStates: ['initial', 'hidden'],
+    ariaLabel: 'Stäng'
+  });
+}
+
+function render(viewerId) {
   mainContainer = document.createElement('div');
+  setInfowindowStyle();
   mainContainer.classList.add('sidebarcontainer');
   mainContainer.id = 'sidebarcontainer';
   urvalContainer = document.createElement('div');
@@ -93,11 +118,33 @@ function render(viewerId, title) {
   urvalContainer.id = 'sidebarcontainer-draggable';
   const urvalTextNodeContainer = document.createElement('div');
   urvalTextNodeContainer.classList.add('urval-textnode-container');
-  const urvalTextNode = document.createTextNode(title || 'Träffar');
+  const urvalTextNode = document.createTextNode(infowindowOptions.title || 'Träffar');
   urvalTextNodeContainer.appendChild(urvalTextNode);
   urvalContainer.appendChild(urvalTextNodeContainer);
-  const closeButtonSvg = createSvgElement('ic_close_24px', 'closebutton-svg');
-  closeButtonSvg.addEventListener('click', () => {
+  const closeButton = createCloseButton();
+  urvalContainer.appendChild(dom.html(closeButton.render()));
+  listContainer = document.createElement('div');
+  listContainer.classList.add('listcontainer');
+
+  exportContainer = document.createElement('div');
+  exportContainer.classList.add('exportcontainer');
+
+  groupFooterContainer = document.createElement('div');
+  groupFooterContainer.classList.add('groupfootercontainer');
+
+  // Add some divs to populate later. It works by replacing the contents of these containers with the
+  // information for the selected selectionGroup. Each selectionGroup is rendered in memory only
+  // and is put into DOM when it should be visible
+  mainContainer.appendChild(urvalContainer);
+  mainContainer.appendChild(listContainer);
+  mainContainer.appendChild(groupFooterContainer);
+  mainContainer.appendChild(exportContainer);
+
+  parentElement = document.getElementById(viewerId);
+  parentElement.appendChild(mainContainer);
+  mainContainer.classList.add('hidden');
+
+  document.getElementById(closeButton.getId()).addEventListener('click', () => {
     const detail = {
       name: 'multiselection',
       active: false
@@ -106,20 +153,6 @@ function render(viewerId, title) {
     selectionManager.clearSelection();
     hideInfowindow();
   });
-  urvalContainer.appendChild(closeButtonSvg);
-  listContainer = document.createElement('div');
-  listContainer.classList.add('listcontainer');
-
-  exportContainer = document.createElement('div');
-  exportContainer.classList.add('exportcontainer');
-
-  mainContainer.appendChild(urvalContainer);
-  mainContainer.appendChild(listContainer);
-  mainContainer.appendChild(exportContainer);
-
-  parentElement = document.getElementById(viewerId);
-  parentElement.appendChild(mainContainer);
-  mainContainer.classList.add('hidden');
 
   // Make the DIV element draggagle:
   makeElementDraggable(mainContainer);
@@ -136,6 +169,13 @@ function showSelectedList(selectionGroup) {
   }
   const sublistToAppend = sublists.get(selectionGroup);
   listContainer.appendChild(sublistToAppend);
+
+  // Replace the container with this group's content
+  while (groupFooterContainer.firstChild) {
+    groupFooterContainer.removeChild(groupFooterContainer.firstChild);
+  }
+  const footerToAppend = footerContainers.get(selectionGroup);
+  groupFooterContainer.appendChild(footerToAppend);
 
   while (exportContainer.firstChild) {
     exportContainer.removeChild(exportContainer.firstChild);
@@ -155,28 +195,68 @@ function showSelectedList(selectionGroup) {
 function createExportButton(buttonText) {
   const container = document.createElement('div');
 
-  const spinner = document.createElement('img');
-  spinner.src = 'img/loading.gif';
-  spinner.classList.add('spinner');
+  const spinner = getSpinner();
   spinner.style.visibility = 'hidden';
 
   const button = document.createElement('button');
   button.classList.add('export-button');
   button.textContent = buttonText;
 
-  container.appendChild(spinner);
   container.appendChild(button);
+  container.appendChild(spinner);
 
-  container.loadStart = () => {
+  button.loadStart = () => {
     button.disabled = true;
     button.classList.add('disabled');
     spinner.style.visibility = 'visible';
   };
 
-  container.loadStop = () => {
+  button.loadStop = () => {
     button.disabled = false;
     button.classList.remove('disabled');
     spinner.style.visibility = 'hidden';
+  };
+
+  return container;
+}
+
+function createCustomExportButton(roundButtonIcon, roundButtonTooltipText) {
+  const container = document.createElement('div');
+  container.classList.add('inline-block', 'padding-smallest');
+
+  const iconComponent = Icon({
+    icon: roundButtonIcon,
+    title: ''
+  });
+  const button = document.createElement('button');
+  button.classList.add(
+    'padding-small',
+    'margin-bottom-smaller',
+    'icon-smaller',
+    'round',
+    'light',
+    'box-shadow',
+    'o-tooltip',
+    'margin-right-small'
+  );
+  button.style = 'position: relative';
+
+  button.innerHTML = `<span class="icon" style="z-index: 10000">${iconComponent.render()}</span><span data-tooltip="${roundButtonTooltipText}" data-placement="south"></span>`;
+
+  container.appendChild(button);
+  const spinner = getSpinner();
+  spinner.classList.add('spinner-large');
+
+  button.loadStart = () => {
+    button.disabled = true;
+    button.classList.add('disabled');
+    button.replaceWith(spinner);
+  };
+
+  button.loadStop = () => {
+    button.disabled = false;
+    button.classList.remove('disabled');
+    spinner.replaceWith(button);
   };
 
   return container;
@@ -209,100 +289,181 @@ function createToaster(status, message) {
   }, 5000);
 }
 
+function createExportButtons(
+  obj,
+  attributesToSendToExportPerLayer,
+  selectionGroup,
+  activeLayer
+) {
+  const roundButton = obj.button.roundButton || false;
+  const buttonText = obj.button.buttonText || 'Export';
+  const url = obj.url;
+  const layerSpecificExportedFileName = obj.exportedFileName;
+  const attributesToSendToExport = obj.attributesToSendToExport
+    ? obj.attributesToSendToExport
+    : attributesToSendToExportPerLayer;
+  const exportBtn = roundButton
+    ? createCustomExportButton(
+      obj.button.roundButtonIcon,
+      obj.button.roundButtonTooltipText
+    )
+    : createExportButton(buttonText);
+  const btn = exportBtn.querySelector('button');
+  btn.addEventListener('click', () => {
+    if (!url) {
+      createToaster('fail');
+      return;
+    }
+    btn.loadStart();
+    const selectedItems = selectionManager.getSelectedItemsForASelectionGroup(selectionGroup);
+    layerSpecificExportHandler(
+      url,
+      activeLayer,
+      selectedItems,
+      attributesToSendToExport,
+      layerSpecificExportedFileName
+    )
+      .then((data) => {
+        if (data) {
+          switch (data.status) {
+            case 'ok':
+              createToaster('ok');
+              break;
+            case 'fail':
+              createToaster('fail');
+              break;
+            default:
+              break;
+          }
+        }
+        btn.loadStop();
+      })
+      .catch((err) => {
+        console.error(err);
+        createToaster('fail');
+        btn.loadStop();
+      });
+  });
+  return exportBtn;
+}
+
 function createSubexportComponent(selectionGroup) {
   // OBS! selectionGroup corresponds to a layer with the same name in most cases, but in case of a group layer it can contain selected items from all the layers in that GroupLayer.
-
   let layerSpecificExportOptions;
-  const simpleExportLayers = exportOptions.simpleExportLayers ? exportOptions.simpleExportLayers : [];
-  const simpleExportUrl = exportOptions.simpleExportUrl;
-  const simpleExportButtonText = exportOptions.simpleExportButtonText || 'Export';
-  const exportedFileName = exportOptions.exportedFileName;
   const activeLayer = viewer.getLayer(selectionGroup);
 
   const subexportContainer = document.createElement('div');
   subexportContainer.classList.add('export-buttons-container');
 
-  if (activeLayer.get('type') === 'GROUP') {
-    console.warn('The selected layer is a LayerGroup, be careful!');
-  }
-
   if (exportOptions.layerSpecificExport) {
-    layerSpecificExportOptions = exportOptions.layerSpecificExport.find((i) => i.layer === selectionGroup);
+    layerSpecificExportOptions = exportOptions.layerSpecificExport.find(
+      (i) => i.layer === selectionGroup
+    );
   }
-
   if (layerSpecificExportOptions) {
     const exportUrls = layerSpecificExportOptions.exportUrls || [];
     const attributesToSendToExportPerLayer = layerSpecificExportOptions.attributesToSendToExport;
+    const customButtonExportUrls = exportUrls.filter(
+      (e) => e.button.roundButton
+    );
+    const standardButtonExportUrls = exportUrls.filter(
+      (e) => !e.button.roundButton
+    );
 
-    exportUrls.forEach((obj) => {
-      const buttonText = obj.buttonText || 'Export';
-      const url = obj.url;
-      const layerSpecificExportedFileName = obj.exportedFileName;
-      const attributesToSendToExport = obj.attributesToSendToExport ? obj.attributesToSendToExport : attributesToSendToExportPerLayer;
-      const exportBtn = createExportButton(buttonText);
-      const btn = exportBtn.querySelector('button');
-      btn.addEventListener('click', () => {
-        if (!url) {
-          createToaster('fail');
-          return;
-        }
-        exportBtn.loadStart();
-        const selectedItems = selectionManager.getSelectedItemsForASelectionGroup(selectionGroup);
-        layerSpecificExportHandler(url, activeLayer, selectedItems, attributesToSendToExport, layerSpecificExportedFileName).then((data) => {
-          if (data) {
-            switch (data.status) {
-              case 'ok':
-                createToaster('ok');
-                break;
-
-              case 'fail':
-                createToaster('fail');
-                break;
-
-              default:
-                break;
-            }
-          }
-          exportBtn.loadStop();
-        }).catch((err) => {
-          console.error(err);
-          createToaster('fail');
-          exportBtn.loadStop();
-        });
-      });
-      subexportContainer.appendChild(exportBtn);
+    customButtonExportUrls.forEach((obj) => {
+      const button = createExportButtons(
+        obj,
+        attributesToSendToExportPerLayer,
+        selectionGroup,
+        activeLayer
+      );
+      subexportContainer.appendChild(button);
     });
-  } else if (simpleExportLayers.length) {
+    standardButtonExportUrls.forEach((obj) => {
+      const button = createExportButtons(
+        obj,
+        attributesToSendToExportPerLayer,
+        selectionGroup,
+        activeLayer
+      );
+      subexportContainer.appendChild(button);
+    });
+  } else if (exportOptions.simpleExport) {
+    const simpleExportLayers = exportOptions.simpleExport.layers ? exportOptions.simpleExport.layers : [];
+    const simpleExportUrl = exportOptions.simpleExport.url || false;
+    const simpleExportButtonText = exportOptions.simpleExport.button.buttonText || 'Export';
     const exportAllowed = simpleExportLayers.find((l) => l === selectionGroup);
     if (exportAllowed) {
-      const exportBtn = createExportButton(simpleExportButtonText);
+      const exportedFileName = `${exportAllowed}.xlsx`;
+      const roundButton = exportOptions.simpleExport.button.roundButton || false;
+      const exportBtn = roundButton
+        ? createCustomExportButton(
+          exportOptions.simpleExport.button.roundButtonIcon,
+          exportOptions.simpleExport.button.roundButtonTooltipText
+        )
+        : createExportButton(simpleExportButtonText);
       const btn = exportBtn.querySelector('button');
       btn.addEventListener('click', () => {
         if (!simpleExportUrl) {
           createToaster('fail');
           return;
         }
-        exportBtn.loadStart();
+        btn.loadStart();
         const selectedItems = selectionManager.getSelectedItemsForASelectionGroup(selectionGroup);
-        simpleExportHandler(simpleExportUrl, activeLayer, selectedItems, exportedFileName).then(() => {
-          exportBtn.loadStop();
-        }).catch((err) => {
-          console.error(err);
-          createToaster('fail');
-          exportBtn.loadStop();
-        });
+        simpleExportHandler(
+          simpleExportUrl,
+          activeLayer,
+          selectedItems,
+          exportedFileName
+        )
+          .then(() => {
+            btn.loadStop();
+          })
+          .catch((err) => {
+            console.error(err);
+            createToaster('fail');
+            btn.loadStop();
+          });
       });
       subexportContainer.appendChild(exportBtn);
-    } else {
-      console.warn(`Export is not allowed for selection group: ${selectionGroup}`);
     }
-  } else {
-    console.warn(`Neither Specific Export is specified for selection group: ${selectionGroup} nor Simple Export is allowed!`);
+  } else if (exportOptions.clientExport) {
+    const conf = exportOptions.clientExport;
+    const exportAllowed = !conf.layers || conf.layers.find((l) => l === selectionGroup);
+    if (exportAllowed) {
+      const roundButton = conf.button.roundButton || false;
+      const buttonText = conf.button.buttonText || 'Exportera';
+      const exportBtn = roundButton
+        ? createCustomExportButton(
+          conf.button.roundButtonIcon,
+          conf.button.roundButtonTooltipText
+        )
+        : createExportButton(buttonText);
+
+      const btn = exportBtn.querySelector('button');
+      btn.addEventListener('click', () => {
+        btn.loadStart();
+        const selectedItems = selectionManager.getSelectedItemsForASelectionGroup(selectionGroup);
+        const features = selectedItems.map(i => i.getFeature());
+        exportToFile(features, conf.format, {
+          featureProjection: viewer.getProjection().getCode(),
+          filename: selectionGroup
+        });
+        btn.loadStop();
+      });
+      subexportContainer.appendChild(exportBtn);
+    }
   }
 
   return subexportContainer;
 }
 
+/**
+ * Creates everything that is needed internally before adding items to a selectionGroup.
+ * Creates some elements, but does not add them to the DOM. That is done when a selectiongroup is displayed.
+ * @param {any} selectionGroup
+ * @param {any} selectionGroupTitle
+ */
 function createUrvalElement(selectionGroup, selectionGroupTitle) {
   const urvalElement = document.createElement('div');
   urvalElement.classList.add('urvalelement');
@@ -316,6 +477,9 @@ function createUrvalElement(selectionGroup, selectionGroupTitle) {
 
   const sublistContainter = document.createElement('div');
   sublists.set(selectionGroup, sublistContainter);
+
+  const footerContainer = document.createElement('div');
+  footerContainers.set(selectionGroup, footerContainer);
 
   const subexportComponent = createSubexportComponent(selectionGroup);
   subexports.set(selectionGroup, subexportComponent);
@@ -504,19 +668,29 @@ function updateUrvalElementText(selectionGroup, selectionGroupTitle, sum) {
   urvalElement.childNodes[0].nodeValue = newNodeValue;
 }
 
+/**
+ * Updates the footer text for the given selectionGroup.
+ * @param {any} selectionGroup
+ * @param {any} text Some html to display in the footer
+ */
+function updateSelectionGroupFooter(selectionGroup, text) {
+  const footerContainer = footerContainers.get(selectionGroup);
+  footerContainer.innerHTML = text;
+}
+
 function init(options) {
   viewer = options.viewer;
   selectionManager = options.viewer.getSelectionManager();
 
-  const infowindowOptions = options.infowindowOptions ? options.infowindowOptions : {};
+  infowindowOptions = options.infowindowOptions ? options.infowindowOptions : {};
   exportOptions = infowindowOptions.export || {};
-
   sublists = new Map();
   subexports = new Map();
   urvalElements = new Map();
   expandableContents = new Map();
+  footerContainers = new Map();
 
-  render(options.viewer.getId(), infowindowOptions.title);
+  render(options.viewer.getId());
 
   return {
     createListElement,
@@ -529,7 +703,8 @@ function init(options) {
     showSelectedList,
     scrollListElementToView,
     hide: hideInfowindow,
-    show: showInfowindow
+    show: showInfowindow,
+    updateSelectionGroupFooter
   };
 }
 

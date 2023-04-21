@@ -14,7 +14,6 @@ function createSource(options) {
 }
 
 const topojson = function topojson(layerOptions, viewer) {
-  const baseUrl = viewer.getBaseUrl();
   const topojsonDefault = {
     layerType: 'vector'
   };
@@ -22,13 +21,15 @@ const topojson = function topojson(layerOptions, viewer) {
   const sourceOptions = {};
 
   sourceOptions.attribution = topojsonOptions.attribution;
+  sourceOptions.customExtent = topojsonOptions.extent;
+  topojsonOptions.extent = undefined;
   sourceOptions.projectionCode = viewer.getProjectionCode();
   sourceOptions.sourceName = layerOptions.source;
   if (isUrl(topojsonOptions.source)) {
     sourceOptions.url = topojsonOptions.source;
   } else {
     topojsonOptions.sourceName = topojsonOptions.source;
-    sourceOptions.url = baseUrl + topojsonOptions.source;
+    sourceOptions.url = topojsonOptions.source;
   }
 
   const topojsonSource = createSource(sourceOptions);

@@ -1,6 +1,6 @@
-const merge = require('webpack-merge');
+const { merge } = require('webpack-merge');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
-const common = require('./webpack.common.js');
+const common = require('./webpack.common');
 
 module.exports = merge(common, {
   context: `${__dirname}/../`,
@@ -9,18 +9,21 @@ module.exports = merge(common, {
     filename: 'js/origo.js',
     libraryTarget: 'var',
     libraryExport: 'default',
-    library: 'Origo'
+    library: 'Origo',
+    chunkLoading: false
   },
   mode: 'development',
   plugins: [
-    new CopyWebpackPlugin([
-      { from: 'dist/origo.min.js', to: 'js/origo.min.js' },
-      'css/**',
-      'examples/**',
-      'data/*',
-      'index.html',
-      'index.json',
-      'img/**'
-    ])
+    new CopyWebpackPlugin({
+      patterns: [
+        { from: 'dist/origo.min.js', to: 'js/origo.min.js' },
+        'css/**',
+        'examples/**',
+        'data/*',
+        'index.html',
+        'index.json',
+        'img/**'
+      ]
+    })
   ]
 });
